@@ -2,6 +2,12 @@
 
 All notable changes to `laravel-shortcuts` will be documented in this file.
 
+## v1.5.10 - 2026-10-27
+
+### What's Changed
+
+* Fix `select` on nested BelongsTo / MorphTo eager loads: do not project the parent FK onto the related table (e.g. `origin_product_task_id` on `product_tasks`). Also keep BelongsTo / MorphTo FKs on a parent when that parent itself uses a limited `select`.
+
 ## v1.5.9 - 2026-10-23
 
 ### What's Changed

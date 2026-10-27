@@ -11,6 +11,8 @@ use Exception;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -555,7 +557,18 @@ abstract class CrudRepository
     {
         // SELECT
         if (! empty($struct['select'])) {
-            $clause->select(self::buildSelectRequiredFields($struct['select'], $parent_model, $relation));
+            /** @var list<string> $select_fields */
+            $select_fields = self::buildSelectRequiredFields($struct['select'], $parent_model, $relation);
+
+            // BelongsTo / MorphTo FKs live on THIS model; keep them when nested with is present.
+            if (! empty($struct['with'])) {
+                $select_fields = array_values(array_unique(array_merge(
+                    $select_fields,
+                    self::getParentForeignKeysForNestedRelations($clause->getModel(), array_keys($struct['with'])),
+                )));
+            }
+
+            $clause->select($select_fields);
         }
 
         // ORDER BY
@@ -1070,26 +1083,37 @@ abstract class CrudRepository
     }
 
     /**
-     * Get the $model->$relation foreign key data.
+     * Columns that must be selected on the related model for eager-loading `$model->$relation`.
+     *
+     * BelongsTo / MorphTo keep the FK on the parent — do not project it onto the related table.
+     * HasOne / HasMany / Morph* keep the FK on the related table — include it here.
      *
      * @return list<string>
      */
     private static function getForeignKeyData(Model $model, string $relation): array
     {
-        if (! method_exists($model, $relation)) {
+        $relation_instance = self::getRelation($model, $relation);
+
+        if ($relation_instance === null) {
             throw new Exception("Relation '{$relation}' not found in model ".$model::class);
         }
 
-        $relation_instance = $model->{$relation}();
-
-        if (! $relation_instance instanceof Relation) {
-            throw new Exception("Relation '{$relation}' not found in model ".$model::class);
+        // MorphTo extends BelongsTo: FK + morph type live on the parent model.
+        if ($relation_instance instanceof MorphTo) {
+            return [];
         }
 
-        if ($relation_instance instanceof MorphTo
-            || $relation_instance instanceof MorphOne
-            || $relation_instance instanceof MorphMany
-        ) {
+        // BelongsTo: related model only needs its owner key (usually already `id`).
+        if ($relation_instance instanceof BelongsTo) {
+            return [$relation_instance->getOwnerKeyName()];
+        }
+
+        // BelongsToMany: matching uses the pivot; related model only needs its key.
+        if ($relation_instance instanceof BelongsToMany) {
+            return [];
+        }
+
+        if ($relation_instance instanceof MorphOne || $relation_instance instanceof MorphMany) {
             return [
                 $relation_instance->getForeignKeyName(),
                 $relation_instance->getMorphType(),
@@ -1104,6 +1128,40 @@ abstract class CrudRepository
     }
 
     /**
+     * FK / morph columns that must stay on `$model` so nested BelongsTo / MorphTo eager loads work
+     * when `$model` itself uses a limited `select`.
+     *
+     * @param  list<string>  $nested_relations
+     * @return list<string>
+     */
+    private static function getParentForeignKeysForNestedRelations(Model $model, array $nested_relations): array
+    {
+        /** @var list<string> $columns */
+        $columns = [];
+
+        foreach ($nested_relations as $nested_relation) {
+            $relation_instance = self::getRelation($model, $nested_relation);
+
+            if ($relation_instance === null) {
+                throw new Exception("Relation '{$nested_relation}' not found in model ".$model::class);
+            }
+
+            if ($relation_instance instanceof MorphTo) {
+                $columns[] = $relation_instance->getForeignKeyName();
+                $columns[] = $relation_instance->getMorphType();
+
+                continue;
+            }
+
+            if ($relation_instance instanceof BelongsTo) {
+                $columns[] = $relation_instance->getForeignKeyName();
+            }
+        }
+
+        return array_values(array_unique($columns));
+    }
+
+    /**
      * Build the select required fomat and fields.
      *
      * @param  list<string>  $select_fields
@@ -1111,11 +1169,11 @@ abstract class CrudRepository
      */
     private static function buildSelectRequiredFields(array $select_fields, ?Model $parent_model = null, ?string $relation = null): array
     {
-        return array_unique(array_merge( // array_unique if we get the id from the front
+        return array_values(array_unique(array_merge( // array_unique if we get the id from the front
             ['id'],
             $select_fields,
             $parent_model && $relation ? self::getForeignKeyData($parent_model, $relation) : []
-        ));
+        )));
     }
 
     private static function appendAttribute(Model $record, Stringable $append): void
