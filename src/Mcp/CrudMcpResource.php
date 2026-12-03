@@ -263,7 +263,7 @@ abstract class CrudMcpResource
      * Reject MCP query params outside the configured allowlists.
      * Call before {@see prepareIndexParams()} so hooks can still inject scopes (e.g. forUser).
      *
-     * @param  array<string, mixed>  $params
+     * @param  array<array-key, mixed>  $params
      */
     public static function enforceMcpQueryAllowlists(array &$params): void
     {

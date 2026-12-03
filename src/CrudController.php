@@ -68,10 +68,21 @@ abstract class CrudController extends BaseController
 
     public function show(Request $request, int|string $id): JsonResponse
     {
-        $item = static::$repository::show($id, $request->query());
+        $params = $request->query();
+        $lookup_params = $params;
+
+        if (static::$authorize['show']) {
+            unset($lookup_params['select']);
+        }
+
+        $item = static::$repository::show($id, $lookup_params);
 
         if (static::$authorize['show']) {
             $this->authorize('view', $item);
+        }
+
+        if ($lookup_params !== $params) {
+            $item = static::$repository::show($id, $params);
         }
 
         return response()->json($item);
