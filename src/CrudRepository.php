@@ -934,7 +934,7 @@ abstract class CrudRepository
         $attribute = array_pop($parts);
         $relation = implode($separator, $parts);
 
-        if (self::getRelation($model, explode('.', $relation)[0]) === null) {
+        if ($relation === '' || self::getRelation($model, explode('.', $relation)[0]) === null) {
             return null;
         }
 
