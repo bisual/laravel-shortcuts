@@ -232,11 +232,11 @@ TXT,
             return $scopes;
         }
 
-        try {
-            $reflection = new ReflectionClass($model_class);
-        } catch (Throwable) {
+        if (! class_exists($model_class)) {
             return [];
         }
+
+        $reflection = new ReflectionClass($model_class);
 
         /** @var list<string> $scopes */
         $scopes = [];
@@ -331,7 +331,7 @@ TXT,
         ksort($tree);
 
         foreach ($tree as &$children) {
-            if (is_array($children) && $children !== [] && array_is_list($children) === false) {
+            if ($children !== [] && array_is_list($children) === false) {
                 /** @var array<string, array<string, mixed>|list<mixed>> $children */
                 self::ksortRecursive($children);
             }
@@ -477,7 +477,7 @@ TXT,
 
             $parts[] = $label;
 
-            if (is_array($children) && $children !== [] && array_is_list($children) === false) {
+            if ($children !== [] && array_is_list($children) === false) {
                 /** @var array<string, array<string, mixed>|list<mixed>> $children */
                 $nested = self::formatRelationTree($children, $path, []);
 
