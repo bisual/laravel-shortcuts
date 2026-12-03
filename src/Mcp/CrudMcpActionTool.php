@@ -94,8 +94,10 @@ final class CrudMcpActionTool extends Tool
         $max_attempts = $this->resource::$rateLimitMaxAttempts;
 
         if ($max_attempts !== null && $max_attempts > 0) {
-            $encoded = json_encode($request->all(), JSON_SORT_KEYS);
-            $payload_hash = hash('xxh128', $encoded === false ? serialize($request->all()) : $encoded);
+            $payload = $request->all();
+            ksort($payload, SORT_STRING);
+            $encoded = json_encode($payload);
+            $payload_hash = hash('xxh128', $encoded === false ? serialize($payload) : $encoded);
 
             $rate_limit_error = $this->enforceRateLimit(
                 'mcp-crud:'.$this->name().':'.$user->getAuthIdentifier().':'.$payload_hash,
@@ -108,7 +110,7 @@ final class CrudMcpActionTool extends Tool
             }
         }
 
-        return $this->runMapped(function () use ($request, $user): Response|ResponseFactory {
+        return $this->runMapped(function () use ($request, $user): ResponseFactory {
             $result = match ($this->action) {
                 CrudRepository::ACTION_INDEX => $this->handleIndex($request, $user),
                 CrudRepository::ACTION_SHOW => $this->handleShow($request, $user),

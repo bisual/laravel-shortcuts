@@ -6,6 +6,7 @@ namespace Bisual\LaravelShortcuts\Tests\Fixtures;
 
 use Bisual\LaravelShortcuts\CrudRepository;
 use Bisual\LaravelShortcuts\Mcp\CrudMcpResource;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 
 final class FakeModel extends Model
@@ -35,4 +36,9 @@ final class FakeCrudMcpResource extends CrudMcpResource
     public static array $abilities = [
         'index' => 'index',
     ];
+
+    public static function shouldRegister(?Authenticatable $user): bool
+    {
+        return $user !== null;
+    }
 }
