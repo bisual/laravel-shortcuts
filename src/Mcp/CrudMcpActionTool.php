@@ -261,13 +261,14 @@ final class CrudMcpActionTool extends Tool
 
         /** @var class-string<CrudRepository> $repository */
         $repository = $this->resource::$repository;
-        $item = $repository::show($id, $params);
 
-        if ($this->resource::shouldAuthorize('show')) {
-            Gate::forUser($user)->authorize($this->resource::abilityFor('show'), $item);
-        }
-
-        return $item;
+        return $repository::showForResponse(
+            $id,
+            $params,
+            $this->resource::shouldAuthorize('show')
+                ? fn (Model $model) => Gate::forUser($user)->authorize($this->resource::abilityFor('show'), $model)
+                : null,
+        );
     }
 
     private function handleStore(McpRequest $request, Authenticatable $user): Model

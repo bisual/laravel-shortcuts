@@ -2,6 +2,12 @@
 
 All notable changes to `laravel-shortcuts` will be documented in this file.
 
+## v1.5.11 - 2026-12-09
+
+### What's Changed
+
+* BP2515: `CrudController::show` / MCP show authorize against the complete model in a single query, then apply `select` on the response in memory via `CrudRepository::showForResponse` (no second lookup; policy lazy-loads stay off the selected payload).
+
 ## v1.5.10 - 2026-10-27
 
 ### What's Changed
