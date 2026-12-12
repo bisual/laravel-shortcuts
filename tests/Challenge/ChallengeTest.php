@@ -215,26 +215,6 @@ it('answers 409 when the app guard denies the session', function (): void {
         ->assertJsonPath('message', 'Impersonating');
 });
 
-it('validates the captcha with the app verifier, which receives the request', function (): void {
-    app()->bind(ChallengeCaptchaVerifier::class, fn () => new class implements ChallengeCaptchaVerifier
-    {
-        public function verify(Authenticatable $user, ?string $captcha_token, Request $request): bool
-        {
-            return $request->header('X-Client') === 'electron' || $captcha_token === 'good';
-        }
-    });
-
-    $user = ChallengeEnvironment::makeUser();
-
-    $this->actingAs($user)->postJson('/api/user-challenges', ['type' => 'password', 'duration_option' => '5m', 'captcha_token' => 'bad'])
-        ->assertStatus(422)
-        ->assertJsonValidationErrors('captcha_token');
-
-    $this->travel(61)->seconds();
-
-    $this->actingAs($user)->postJson('/api/user-challenges', ['type' => 'password', 'duration_option' => '5m'], ['X-Client' => 'electron'])
-        ->assertCreated();
-});
 
 it('prunes old challenges', function (): void {
     $user = ChallengeEnvironment::makeUser();

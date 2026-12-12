@@ -8,7 +8,6 @@ use Bisual\LaravelShortcuts\Challenge\Challenge;
 use Bisual\LaravelShortcuts\Challenge\ChallengeConfig;
 use Bisual\LaravelShortcuts\Challenge\ChallengeManager;
 use Bisual\LaravelShortcuts\Challenge\Commands\PruneUserChallengesCommand;
-use Bisual\LaravelShortcuts\Challenge\Contracts\ChallengeCaptchaVerifier;
 use Bisual\LaravelShortcuts\Challenge\Contracts\ChallengeGuard;
 use Bisual\LaravelShortcuts\Challenge\Contracts\ChallengeOtpNotifier;
 use Bisual\LaravelShortcuts\Challenge\Http\Middleware\RequireChallenge;
@@ -48,7 +47,6 @@ class LaravelShortcutsServiceProvider extends PackageServiceProvider
     public function packageRegistered(): void
     {
         // Apps override these by setting shortcuts.challenge.* or binding the contract themselves.
-        $this->app->bind(ChallengeCaptchaVerifier::class, fn ($app) => $app->make(ChallengeConfig::captchaVerifier()));
         $this->app->bind(ChallengeOtpNotifier::class, fn ($app) => $app->make(ChallengeConfig::otpNotifier()));
         $this->app->bind(ChallengeGuard::class, fn ($app) => $app->make(ChallengeConfig::guard()));
         $this->app->bind(ChallengeManager::class);

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Bisual\LaravelShortcuts\Challenge\Http\Controllers;
 
-use Bisual\LaravelShortcuts\Challenge\ChallengeConfig;
 use Bisual\LaravelShortcuts\Challenge\ChallengeManager;
 use Bisual\LaravelShortcuts\Challenge\Enums\UserChallengeDurationOptionEnum;
 use Bisual\LaravelShortcuts\Challenge\Enums\UserChallengeTypeEnum;
@@ -23,19 +22,16 @@ final class UserChallengeController extends Controller
     public function store(Request $request): JsonResponse
     {
         $user = $this->user($request);
-        $captcha_field = ChallengeConfig::captchaField();
 
         $data = $request->validate([
             'type' => ['required', Rule::enum(UserChallengeTypeEnum::class)],
             'duration_option' => ['required', Rule::enum(UserChallengeDurationOptionEnum::class)],
-            $captcha_field => ['nullable', 'string', 'max:4096'],
         ]);
 
         $challenge = $this->manager->create(
             $user,
             UserChallengeTypeEnum::from($data['type']),
             UserChallengeDurationOptionEnum::from($data['duration_option']),
-            $data[$captcha_field] ?? null,
             $request,
         );
 

@@ -28,9 +28,6 @@ return [
         // Header that carries the token of a passed challenge.
         'header' => 'X-Challenge-Token',
 
-        // Request field with the captcha token sent when creating a challenge.
-        'captcha_field' => 'captcha_token',
-
         // Route prefix used by Challenge::routes().
         'route_prefix' => 'user-challenges',
 
@@ -52,7 +49,6 @@ return [
         'prune_after_days' => 30,
 
         // Implementations of the app-specific contracts (null = package default).
-        'captcha_verifier' => null, // Contracts\ChallengeCaptchaVerifier — default: no captcha
         'otp_notifier' => null,     // Contracts\ChallengeOtpNotifier — default: mail notification
         'guard' => null,            // Contracts\ChallengeGuard — default: allow every user
     ],

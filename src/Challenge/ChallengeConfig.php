@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Bisual\LaravelShortcuts\Challenge;
 
-use Bisual\LaravelShortcuts\Challenge\Contracts\ChallengeCaptchaVerifier;
 use Bisual\LaravelShortcuts\Challenge\Contracts\ChallengeGuard;
 use Bisual\LaravelShortcuts\Challenge\Contracts\ChallengeOtpNotifier;
 use Bisual\LaravelShortcuts\Challenge\Defaults\AllowAllChallengeGuard;
 use Bisual\LaravelShortcuts\Challenge\Defaults\MailChallengeOtpNotifier;
-use Bisual\LaravelShortcuts\Challenge\Defaults\NullChallengeCaptchaVerifier;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -36,11 +34,6 @@ final class ChallengeConfig
     public static function header(): string
     {
         return (string) config('shortcuts.challenge.header', 'X-Challenge-Token');
-    }
-
-    public static function captchaField(): string
-    {
-        return (string) config('shortcuts.challenge.captcha_field', 'captcha_token');
     }
 
     public static function otpLength(): int
@@ -76,15 +69,6 @@ final class ChallengeConfig
     public static function routePrefix(): string
     {
         return (string) config('shortcuts.challenge.route_prefix', 'user-challenges');
-    }
-
-    /**
-     * @return class-string<ChallengeCaptchaVerifier>
-     */
-    public static function captchaVerifier(): string
-    {
-        /** @var class-string<ChallengeCaptchaVerifier> */
-        return config('shortcuts.challenge.captcha_verifier') ?? NullChallengeCaptchaVerifier::class;
     }
 
     /**

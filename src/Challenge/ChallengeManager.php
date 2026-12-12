@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Bisual\LaravelShortcuts\Challenge;
 
-use Bisual\LaravelShortcuts\Challenge\Contracts\ChallengeCaptchaVerifier;
 use Bisual\LaravelShortcuts\Challenge\Contracts\ChallengeGuard;
 use Bisual\LaravelShortcuts\Challenge\Contracts\ChallengeOtpNotifier;
 use Bisual\LaravelShortcuts\Challenge\Enums\ChallengeErrorCodeEnum;
@@ -30,7 +29,6 @@ use Illuminate\Validation\ValidationException;
 class ChallengeManager
 {
     public function __construct(
-        private readonly ChallengeCaptchaVerifier $captcha_verifier,
         private readonly ChallengeOtpNotifier $otp_notifier,
         private readonly ChallengeGuard $guard,
     ) {}
@@ -55,7 +53,6 @@ class ChallengeManager
         Authenticatable $user,
         UserChallengeTypeEnum $type,
         UserChallengeDurationOptionEnum $duration_option,
-        ?string $captcha_token,
         Request $request,
     ): UserChallenge {
         $deny_reason = $this->guard->denyReason($user, $request);
@@ -67,12 +64,6 @@ class ChallengeManager
         if (! in_array($type, $this->availableTypes($user), true)) {
             throw ValidationException::withMessages([
                 'type' => __('shortcuts::challenge.errors.type_not_available'),
-            ]);
-        }
-
-        if (! $this->captcha_verifier->verify($user, $captcha_token, $request)) {
-            throw ValidationException::withMessages([
-                ChallengeConfig::captchaField() => __('shortcuts::challenge.errors.captcha'),
             ]);
         }
 
