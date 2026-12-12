@@ -18,14 +18,14 @@ composer require bisual/laravel-shortcuts
 You can publish and run the migrations with:
 
 ```bash
-php artisan vendor:publish --tag="laravel-shortcuts-migrations"
+php artisan vendor:publish --tag="shortcuts-migrations"
 php artisan migrate
 ```
 
 You can publish the config file with:
 
 ```bash
-php artisan vendor:publish --tag="laravel-shortcuts-config"
+php artisan vendor:publish --tag="shortcuts-config"
 ```
 
 This is the contents of the published config file:
@@ -340,6 +340,107 @@ In all cases, to separate different relationships, regardless of the depth level
 ```
 
 **NOTE**: The query param 'order_by_direction' is not necessary when using laravel-shortcuts since it is applied directly in 'order_by', using it could cause errors.
+
+#### 🔒 Hidden fields are not queryable
+
+Attributes and relations hidden from serialization (`$hidden`, or not listed in `$visible`) cannot be referenced by query params. `index` / `show` (HTTP and MCP) answer **422** `Field \`x\` is not queryable.` for:
+
+- `select`, `order_by`, column filters (`?password=…`, `?table.password=…`, `?secret->path=…`),
+- relation filters and `with` constraints (`relation-attribute`, `relation.attribute`, at any depth),
+- `with` of a hidden relation at any depth (MorphTo is checked against every type it can point to),
+- `append` of a hidden attribute, or of anything that is not a real accessor.
+
+Otherwise a hidden value could be used as an oracle (filter or order by it) even if it never appears in the JSON. Hidden fields in `$searchable`, `$mcp_filterable` or `$mcp_with` throw a `LogicException`. Code that loads data on purpose (`->with()` inside a repository, `makeVisible()`) is not affected; a trusted internal call that must filter by a hidden column can use `HiddenAttributeGuard::bypass(fn () => Repository::index([...]))`.
+
+## Protected endpoints and challenges
+
+A sensitive endpoint (reveal a password, download a VPN profile, power off a server…) follows five steps:
+
+1. **Authenticate** — `auth:api` (or your guard) middleware.
+2. **Validate** — FormRequest / `$request->validate()`.
+3. **Authorize** — Policy (`$this->authorize(...)` or `can:` middleware).
+4. **Challenge** — the user proves again who they are (password or e-mail code). Optional per endpoint.
+5. **Process** — do the work.
+
+Step 4 is provided by the challenge module (`Bisual\LaravelShortcuts\Challenge`).
+
+### Setup
+
+```bash
+php artisan vendor:publish --tag=shortcuts-migrations   # create_user_challenges_table
+php artisan vendor:publish --tag=shortcuts-config        # optional: shortcuts.challenge.*
+php artisan migrate
+```
+
+Register the routes inside your authenticated API group (they inherit its prefix and middleware):
+
+```php
+use Bisual\LaravelShortcuts\Challenge\Challenge;
+
+Route::middleware('auth:api')->group(function () {
+    Challenge::routes(); // POST user-challenges, POST user-challenges/{user_challenge}/verify
+});
+```
+
+Schedule the cleanup: `Schedule::command('shortcuts:prune-user-challenges')->daily();` (deletes challenges older than `shortcuts.challenge.prune_after_days`, 30 by default).
+
+### Protecting an endpoint
+
+```php
+// In a CrudController (or any controller using the RequiresChallenge trait), after authorizing:
+public function secrets(Request $request, int $id): JsonResponse
+{
+    $credential = CredentialRepository::show($id);
+    $this->authorize('reveal', $credential);
+    $this->challenge($request);          // consumes one use of the token or throws a 428
+
+    return response()->json(/* ... */);
+}
+
+// Or as route middleware, after auth (and after `can:` if you authorize there):
+Route::get('me/vpn-config', VpnConfigController::class)->middleware('challenge');
+```
+
+Without a valid token the endpoint answers **428 Precondition Required**:
+
+```json
+{
+  "error_code": "challenge_required | challenge_invalid | challenge_expired",
+  "message": "This action needs an extra verification.",
+  "available_types": ["password", "email"],
+  "duration_options": [
+    { "value": "once_2m", "ttl_minutes": 2, "max_uses": 1 },
+    { "value": "5m", "ttl_minutes": 5, "max_uses": null },
+    { "value": "10m", "ttl_minutes": 10, "max_uses": null }
+  ]
+}
+```
+
+`available_types` only contains `email` when the account has no password.
+
+### Client flow
+
+1. `POST user-challenges` `{ type: password|email, duration_option, captcha_token? }` → `201 { id, type, duration_option, otp_expires_at }`. E-mail challenges send a 6-digit code (mail only, never stored in clear). Throttled to 1 per minute per user (**429**). **409** when the app guard denies it (e.g. impersonation).
+2. `POST user-challenges/{id}/verify` `{ password }` or `{ code }` → `200 { token, token_expires_at, uses_left }`. The token is returned only here and stored hashed (sha256).
+   - **422** wrong answer with `attempts_left` (and `errors.password|code`); **422** with `status: "failed"` after 5 wrong answers;
+   - **409** challenge no longer pending, **410** pending challenge expired (10 min), **404** not found or not yours. In all these cases start a new challenge.
+3. Retry the protected request with the header `X-Challenge-Token: <token>`. `once_2m` allows one use; `5m` / `10m` any number of uses until expiry. Uses are consumed atomically.
+
+### App-specific pieces (contracts)
+
+| Contract | Default | Purpose |
+|---|---|---|
+| `Challenge\Contracts\ChallengeCaptchaVerifier` | `NullChallengeCaptchaVerifier` (no captcha) | `verify(Authenticatable $user, ?string $captcha_token, Request $request): bool` — e.g. Cloudflare Turnstile; return `true` to skip (local, desktop app header…). |
+| `Challenge\Contracts\ChallengeOtpNotifier` | `MailChallengeOtpNotifier` (mail-only notification) | `send(Authenticatable $user, string $code, UserChallenge $challenge): void` — never persist the code. |
+| `Challenge\Contracts\ChallengeGuard` | `AllowAllChallengeGuard` | `denyReason(Authenticatable $user, Request $request): ?string` — return a message to refuse (409), e.g. impersonation tokens. |
+
+Set them in `config/shortcuts.php` (`challenge.captcha_verifier`, `challenge.otp_notifier`, `challenge.guard`) or bind them in a service provider:
+
+```php
+$this->app->bind(ChallengeCaptchaVerifier::class, TurnstileChallengeCaptchaVerifier::class);
+```
+
+Other `shortcuts.challenge.*` keys: `user_model`, `table`, `header`, `captcha_field` (`captcha_token`), `route_prefix`, `otp_length`, `pending_ttl_minutes`, `max_attempts`, `throttle.store_per_minute`, `throttle.verify_per_minute`, `prune_after_days`. `ChallengeManager::forgetUser($user)` deletes a user's challenges (e.g. when revoking access).
 
 ## Changelog
 
