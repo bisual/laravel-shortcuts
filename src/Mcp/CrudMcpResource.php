@@ -352,7 +352,9 @@ abstract class CrudMcpResource
         $invalid = [];
 
         foreach (array_keys($params) as $key) {
-            if (! is_string($key) || in_array($key, $allowed_keys, true)) {
+            $key = (string) $key;
+
+            if (in_array($key, $allowed_keys, true)) {
                 continue;
             }
 

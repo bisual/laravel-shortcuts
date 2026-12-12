@@ -96,6 +96,11 @@ it('authenticated mcp tool is abstract with handle pipeline', function (): void 
     {
         protected ?int $rateLimitMaxAttempts = null;
 
+        public function shouldRegister(McpRequest $request): bool
+        {
+            return true;
+        }
+
         public function schema(JsonSchema $schema): array
         {
             return [

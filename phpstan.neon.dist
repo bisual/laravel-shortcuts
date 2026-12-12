@@ -12,3 +12,8 @@ parameters:
     checkOctaneCompatibility: true
     checkModelProperties: true
     reportUnmatchedIgnoredErrors: false
+    ignoreErrors:
+        # Package config files legitimately read env(); larastan only knows the app config path.
+        -
+            identifier: larastan.noEnvCallsOutsideOfConfig
+            path: config/*
