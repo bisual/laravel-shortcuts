@@ -2,6 +2,13 @@
 
 All notable changes to `laravel-shortcuts` will be documented in this file.
 
+## Unreleased (v1.6.0)
+
+### What's Changed
+
+* New challenge module (`Bisual\LaravelShortcuts\Challenge`): step-up verification by password or e-mail code for sensitive endpoints. `UserChallenge` model and publishable migration (`--tag=shortcuts-migrations`), `Challenge::routes()` (`POST user-challenges`, `POST user-challenges/{id}/verify`, throttled), `challenge` route middleware and `RequiresChallenge` trait (also on `CrudController`) that answer **428** with `error_code`, `available_types` and `duration_options`, token in the `X-Challenge-Token` header (stored hashed, consumed atomically), contracts `ChallengeCaptchaVerifier`, `ChallengeOtpNotifier` and `ChallengeGuard`, `shortcuts:prune-user-challenges` command and `shortcuts.challenge.*` config.
+* Fix: `CrudMcpActionTool` rate limiting used the non-existent `JSON_SORT_KEYS` constant.
+
 ## v1.5.10 - 2026-10-27
 
 ### What's Changed
