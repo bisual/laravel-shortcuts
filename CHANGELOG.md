@@ -2,7 +2,7 @@
 
 All notable changes to `laravel-shortcuts` will be documented in this file.
 
-## Unreleased (v1.6.0)
+## v1.6.0 - 2026-12-12
 
 ### What's Changed
 
