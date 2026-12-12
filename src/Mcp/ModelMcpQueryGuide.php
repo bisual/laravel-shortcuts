@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bisual\LaravelShortcuts\Mcp;
 
+use Bisual\LaravelShortcuts\Security\HiddenAttributeGuard;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use ReflectionClass;
@@ -169,7 +170,7 @@ TXT,
             ...$model->getFillable(),
             ...array_keys($model->getCasts()),
             $model->getKeyName(),
-        ], fn (string $attr): bool => $attr !== '' && ! str_contains($attr, '.'))));
+        ], fn (string $attr): bool => $attr !== '' && ! str_contains($attr, '.') && ! HiddenAttributeGuard::isHidden($model, $attr))));
 
         sort($attrs);
 
@@ -189,7 +190,10 @@ TXT,
             return [];
         }
 
-        $appends = $model->getAppends();
+        $appends = array_values(array_filter(
+            $model->getAppends(),
+            fn (string $append): bool => ! HiddenAttributeGuard::isHidden($model, $append),
+        ));
         sort($appends);
 
         return array_values($appends);
@@ -384,6 +388,12 @@ TXT,
             }
 
             $name = $method->getName();
+
+            // Hidden relations cannot be requested with `with` (HiddenAttributeGuard): do not advertise them.
+            if (HiddenAttributeGuard::isHidden($model, $name)) {
+                continue;
+            }
+
             $related_class = $relation->getRelated()::class;
 
             $tree[$name] = $depth > 1

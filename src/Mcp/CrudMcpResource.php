@@ -6,6 +6,7 @@ namespace Bisual\LaravelShortcuts\Mcp;
 
 use Bisual\LaravelShortcuts\CrudController;
 use Bisual\LaravelShortcuts\CrudRepository;
+use Bisual\LaravelShortcuts\Security\HiddenAttributeGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Http\FormRequest;
@@ -170,6 +171,8 @@ abstract class CrudMcpResource
                 );
             }
 
+            HiddenAttributeGuard::assertMcpConfiguration($resource_class::$model, $resource_class::$mcp_with, $resource_class::$mcp_filterable);
+
             foreach ($resource_class::enabledActions() as $action) {
                 $tools[] = new CrudMcpActionTool($resource_class, $action);
             }
@@ -260,13 +263,17 @@ abstract class CrudMcpResource
     }
 
     /**
-     * Reject MCP query params outside the configured allowlists.
+     * Reject MCP query params outside the configured allowlists or referencing hidden fields
+     * ({@see HiddenAttributeGuard}).
      * Call before {@see prepareIndexParams()} so hooks can still inject scopes (e.g. forUser).
      *
      * @param  array<string, mixed>  $params
      */
     public static function enforceMcpQueryAllowlists(array &$params): void
     {
+        HiddenAttributeGuard::assertMcpConfiguration(static::$model, static::$mcp_with, static::$mcp_filterable);
+        HiddenAttributeGuard::assertQueryable(static::$model, $params);
+
         if (static::$mcp_with !== null && isset($params['with']) && is_string($params['with']) && $params['with'] !== '') {
             /** @var list<string> $allowed_roots */
             $allowed_roots = [];
