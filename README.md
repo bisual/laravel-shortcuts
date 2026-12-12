@@ -387,7 +387,7 @@ Schedule the cleanup: `Schedule::command('shortcuts:prune-user-challenges')->dai
 ### Protecting an endpoint
 
 ```php
-// In a CrudController (or any controller using the RequiresChallenge trait), after authorizing:
+// In any controller using the RequiresChallenge trait, after authorizing:
 public function secrets(Request $request, int $id): JsonResponse
 {
     $credential = CredentialRepository::show($id);

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Bisual\LaravelShortcuts;
 
-use Bisual\LaravelShortcuts\Challenge\RequiresChallenge;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Foundation\Bus\DispatchesJobs;
@@ -23,7 +22,7 @@ use Illuminate\Support\Facades\Validator;
  */
 abstract class CrudController extends BaseController
 {
-    use AuthorizesRequests, DispatchesJobs, RequiresChallenge, ValidatesRequests;
+    use AuthorizesRequests, DispatchesJobs, ValidatesRequests;
 
     /** @var class-string<TRepository> */
     public static $repository = CrudRepository::class;
