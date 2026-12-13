@@ -16,7 +16,7 @@ return [
         'wrong_code' => 'The code is not correct. Attempts left: :attempts_left.',
     ],
     'otp_mail' => [
-        'subject' => 'Your verification code',
+        'subject' => 'Your verification code: :code',
         'intro' => 'Use this code to confirm the action you are doing:',
         'expires' => 'The code expires in :minutes minutes.',
         'ignore' => 'If you did not request it, ignore this e-mail and change your password.',

@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Bisual\LaravelShortcuts\Challenge\ChallengeManager;
-use Bisual\LaravelShortcuts\Challenge\Contracts\ChallengeCaptchaVerifier;
 use Bisual\LaravelShortcuts\Challenge\Contracts\ChallengeGuard;
 use Bisual\LaravelShortcuts\Challenge\Enums\UserChallengeStatusEnum;
 use Bisual\LaravelShortcuts\Challenge\Models\UserChallenge;
@@ -152,7 +151,11 @@ it('sends a mail-only code for email challenges and verifies it', function (): v
 
     $code = null;
     Notification::assertSentTo($user, UserChallengeOtpNotification::class, function (UserChallengeOtpNotification $notification, array $channels) use (&$code, $user): bool {
-        $code = collect($notification->toMail($user)->introLines)->first(fn (string $line): bool => preg_match('/^\*\*\d{6}\*\*$/', $line) === 1);
+        $mail = $notification->toMail($user);
+        $code = collect($mail->introLines)->first(fn (string $line): bool => preg_match('/^\*\*\d{6}\*\*$/', $line) === 1);
+
+        // The code also goes in the subject, so it can be read without opening the mail.
+        expect($mail->subject)->toBe(__('shortcuts::challenge.otp_mail.subject', ['code' => trim((string) $code, '*')]))->toEndWith(': '.trim((string) $code, '*'));
 
         return $channels === ['mail'];
     });
@@ -214,7 +217,6 @@ it('answers 409 when the app guard denies the session', function (): void {
         ->assertStatus(409)
         ->assertJsonPath('message', 'Impersonating');
 });
-
 
 it('prunes old challenges', function (): void {
     $user = ChallengeEnvironment::makeUser();

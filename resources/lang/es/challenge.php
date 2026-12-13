@@ -16,7 +16,7 @@ return [
         'wrong_code' => 'El código no es correcto. Intentos restantes: :attempts_left.',
     ],
     'otp_mail' => [
-        'subject' => 'Tu código de verificación',
+        'subject' => 'Tu código de verificación: :code',
         'intro' => 'Usa este código para confirmar la acción que estás haciendo:',
         'expires' => 'El código caduca en :minutes minutos.',
         'ignore' => 'Si no lo has pedido tú, ignora este correo y cambia tu contraseña.',

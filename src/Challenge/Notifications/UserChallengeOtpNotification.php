@@ -32,7 +32,7 @@ final class UserChallengeOtpNotification extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject(__('shortcuts::challenge.otp_mail.subject'))
+            ->subject(__('shortcuts::challenge.otp_mail.subject', ['code' => $this->code]))
             ->line(__('shortcuts::challenge.otp_mail.intro'))
             ->line('**'.$this->code.'**')
             ->line(__('shortcuts::challenge.otp_mail.expires', ['minutes' => $this->expires_in_minutes]))
