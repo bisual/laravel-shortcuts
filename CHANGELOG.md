@@ -2,6 +2,13 @@
 
 All notable changes to `laravel-shortcuts` will be documented in this file.
 
+## v1.6.1 - 2026-12-14
+
+### What's Changed
+
+* **Challenge: captcha removed.** `ChallengeCaptchaVerifier`, its `NullChallengeCaptchaVerifier` default, the `captcha_field` config key and the `captcha_token` parameter of `ChallengeManager::create()` are gone: the challenge is verified only by password or e-mail code (rate limited). Apps that need a captcha can add it in their own layer.
+* Challenge: the e-mail verification code is also included in the subject of the message.
+
 ## v1.6.0 - 2026-12-12
 
 ### What's Changed
