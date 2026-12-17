@@ -236,6 +236,10 @@ TXT,
             return $scopes;
         }
 
+        if (! class_exists($model_class)) {
+            return [];
+        }
+
         $reflection = new ReflectionClass($model_class);
 
         /** @var list<string> $scopes */

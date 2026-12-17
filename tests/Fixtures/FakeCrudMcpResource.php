@@ -39,6 +39,6 @@ final class FakeCrudMcpResource extends CrudMcpResource
 
     public static function shouldRegister(?Authenticatable $user): bool
     {
-        return true;
+        return $user !== null;
     }
 }

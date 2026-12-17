@@ -68,13 +68,15 @@ abstract class CrudController extends BaseController
 
     public function show(Request $request, int|string $id): JsonResponse
     {
-        $item = static::$repository::show($id, $request->query());
+        $params = $request->query();
 
-        if (static::$authorize['show']) {
-            $this->authorize('view', $item);
-        }
-
-        return response()->json($item);
+        return response()->json(static::$repository::showForResponse(
+            $id,
+            $params,
+            static::$authorize['show']
+                ? fn (Model $model) => $this->authorize('view', $model)
+                : null,
+        ));
     }
 
     public function store(Request $request, ?callable $callback = null): JsonResponse

@@ -19,9 +19,12 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Stringable;
+use Illuminate\Validation\ValidationException;
+use WeakMap;
 
 /**
  * @template TModel of Model
@@ -423,6 +426,108 @@ abstract class CrudRepository
         }
 
         return $model;
+    }
+
+    /**
+     * Show for HTTP/MCP responses: authorize on the complete model (one query),
+     * then restrict JSON fields with select in memory — no second lookup.
+     *
+     * @param  array<string, int|string|bool|BackedEnum|null>  $params
+     * @param  (callable(TModel): void)|null  $authorize
+     * @return TModel
+     */
+    public static function showForResponse(
+        int|string|array|object $id,
+        array $params = [],
+        ?callable $authorize = null,
+        ?callable $callback = null,
+        bool $withoutGlobalScopes = false,
+    ): Model {
+        if ($authorize === null) {
+            return static::show($id, $params, $callback, $withoutGlobalScopes);
+        }
+
+        $select = Arr::pull($params, 'select');
+        $has_select = is_string($select) && $select !== '';
+
+        if ($has_select) {
+            HiddenAttributeGuard::assertQueryable(static::$model, ['select' => $select]);
+        }
+
+        $model = static::show($id, $params, $callback, $withoutGlobalScopes);
+
+        $authorize($has_select ? self::cloneForAuthorization($model, new WeakMap) : $model);
+
+        return $has_select
+            ? self::applyResponseSelect($model, $select, isset($params['with']) && is_string($params['with']) ? $params['with'] : null)
+            : $model;
+    }
+
+    public static function applyResponseSelect(Model $model, mixed $select, ?string $with = null): Model
+    {
+        if (! is_string($select)) {
+            throw ValidationException::withMessages(['select' => 'The select parameter must be a string.']);
+        }
+
+        return self::filterResponseFields($model, self::getParamsStructure($with, string_select: $select));
+    }
+
+    /** @param WeakMap<Model, Model> $copies */
+    private static function cloneForAuthorization(Model $model, WeakMap $copies): Model
+    {
+        if (isset($copies[$model])) {
+            return $copies[$model];
+        }
+
+        // Keep relations loaded by the policy out of a response restricted by select.
+        $copy = $copies[$model] = clone $model;
+        foreach ($model->getRelations() as $name => $related) {
+            if ($related instanceof Model) {
+                $copy->setRelation($name, self::cloneForAuthorization($related, $copies));
+            } elseif ($related instanceof Collection) {
+                $copy->setRelation($name, $related->map(
+                    fn ($child) => $child instanceof Model ? self::cloneForAuthorization($child, $copies) : $child
+                ));
+            }
+        }
+
+        return $copy;
+    }
+
+    /** @param array{select?: list<string>, with?: array<string, array>} $fields */
+    private static function filterResponseFields(Model $model, array $fields, ?Model $parent = null, ?string $relation = null): Model
+    {
+        $response_model = clone $model;
+        $relations = array_intersect_key($fields['with'] ?? [], $model->getRelations());
+
+        if (! empty($fields['select']) && ! in_array('*', $fields['select'], true)) {
+            $attributes = array_keys($model->getAttributes());
+            $unknown_fields = array_diff($fields['select'], $attributes);
+            if ($unknown_fields !== []) {
+                throw ValidationException::withMessages(['select' => 'Unknown fields: '.implode(', ', $unknown_fields).'.']);
+            }
+
+            $selected = array_merge(
+                [$model->getKeyName()],
+                $fields['select'],
+                $parent !== null && $relation !== null ? self::getForeignKeyData($parent, $relation) : [],
+                self::getParentForeignKeysForNestedRelations($model, array_keys($relations)),
+            );
+            $response_model->makeHidden(array_diff($attributes, $selected));
+        }
+
+        foreach ($relations as $name => $related_fields) {
+            $related = $model->getRelation($name);
+            if ($related instanceof Model) {
+                $response_model->setRelation($name, self::filterResponseFields($related, $related_fields, $model, $name));
+            } elseif ($related instanceof Collection) {
+                $response_model->setRelation($name, $related->map(
+                    fn ($child) => $child instanceof Model ? self::filterResponseFields($child, $related_fields, $model, $name) : $child
+                ));
+            }
+        }
+
+        return $response_model;
     }
 
     /**
@@ -939,7 +1044,7 @@ abstract class CrudRepository
         $attribute = array_pop($parts);
         $relation = implode($separator, $parts);
 
-        if ($relation === '' || self::getRelation($model, explode('.', $relation)[0]) === null) {
+        if (self::getRelation($model, explode('.', $relation)[0]) === null) {
             return null;
         }
 
