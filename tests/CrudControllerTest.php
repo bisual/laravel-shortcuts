@@ -156,7 +156,7 @@ it('hydrates once and keeps unselected attributes available to appended accessor
 
 it('filters loaded relations at each depth with their keys and model visibility', function (): void {
     DB::enableQueryLog();
-    $this->getJson('/products/1?with=company..products&select=title,company.name%7Cinternal_code,company..products.logo_url')
+    $this->getJson('/products/1?with=company..products&select=title,company.name,company..products.logo_url')
         ->assertOk()
         ->assertExactJson([
             'id' => 1, 'title' => 'Own product', 'company_id' => 23,
@@ -167,6 +167,15 @@ it('filters loaded relations at each depth with their keys and model visibility'
         ]);
 
     expect(DB::getQueryLog())->toHaveCount(3);
+});
+
+it('rejects a hidden field in select before loading the model', function (): void {
+    DB::enableQueryLog();
+    $this->getJson('/products/1?with=company&select=title,company.name%7Cinternal_code')
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('select');
+
+    expect(DB::getQueryLog())->toBeEmpty();
 });
 
 it('keeps the complete eager-loaded model available to the policy and isolates its lazy loads', function (): void {
@@ -191,7 +200,7 @@ it('filters a loaded morph relation with its own key', function (): void {
             'id' => 1, 'title' => 'Own product', 'owner_id' => 23, 'owner_type' => ShowTestCompany::class,
             'owner' => ['company_key' => 23, 'name' => 'Example'],
         ]);
-    expect(DB::getQueryLog())->toHaveCount(2);
+    expect(DB::getQueryLog())->toHaveCount(4);
 });
 
 it('validates the requested fields after authorizing the model', function (): void {

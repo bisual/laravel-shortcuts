@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bisual\LaravelShortcuts;
 
 use BackedEnum;
+use Bisual\LaravelShortcuts\Security\HiddenAttributeGuard;
 use Carbon\Carbon;
 use Closure;
 use Exception;
@@ -201,6 +202,8 @@ abstract class CrudRepository
      */
     public static function index(array $params = [], bool $paginate = false, ?callable $callback = null): LengthAwarePaginator|Collection
     {
+        HiddenAttributeGuard::assertQueryable(static::$model, $params);
+
         $perPage = $params['per_page'] ?? 15; // Obtener el número de elementos por página, predeterminado a 15
         unset($params['per_page']);
         $page = $params['page'] ?? 1; // Obtener el número de página, predeterminado a 1
@@ -384,6 +387,8 @@ abstract class CrudRepository
      */
     public static function show(int|string|array|object $id, array $params = [], ?callable $callback = null, bool $withoutGlobalScopes = false): Model
     {
+        HiddenAttributeGuard::assertQueryable(static::$model, $params);
+
         // handling with, order_by and select
         $clause = self::getClause($params, $withoutGlobalScopes);
 
@@ -443,8 +448,13 @@ abstract class CrudRepository
         }
 
         $select = Arr::pull($params, 'select');
-        $model = static::show($id, $params, $callback, $withoutGlobalScopes);
         $has_select = is_string($select) && $select !== '';
+
+        if ($has_select) {
+            HiddenAttributeGuard::assertQueryable(static::$model, ['select' => $select]);
+        }
+
+        $model = static::show($id, $params, $callback, $withoutGlobalScopes);
 
         $authorize($has_select ? self::cloneForAuthorization($model, new WeakMap) : $model);
 

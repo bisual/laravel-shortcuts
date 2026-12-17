@@ -2,11 +2,28 @@
 
 All notable changes to `laravel-shortcuts` will be documented in this file.
 
-## v1.5.11 - 2026-12-09
+## Unreleased
 
 ### What's Changed
 
 * BP2515: `CrudController::show` / MCP show authorize against the complete model in a single query, then apply `select` on the response in memory via `CrudRepository::showForResponse` (no second lookup; policy lazy-loads stay off the selected payload).
+
+## v1.6.1 - 2026-12-14
+
+### What's Changed
+
+* **Challenge: captcha removed.** `ChallengeCaptchaVerifier`, its `NullChallengeCaptchaVerifier` default, the `captcha_field` config key and the `captcha_token` parameter of `ChallengeManager::create()` are gone: the challenge is verified only by password or e-mail code (rate limited). Apps that need a captcha can add it in their own layer.
+* Challenge: the e-mail verification code is also included in the subject of the message.
+
+## v1.6.0 - 2026-12-12
+
+### What's Changed
+
+* New challenge module (`Bisual\LaravelShortcuts\Challenge`): step-up verification by password or e-mail code for sensitive endpoints. `UserChallenge` model and publishable migration (`--tag=shortcuts-migrations`), `Challenge::routes()` (`POST user-challenges`, `POST user-challenges/{id}/verify`, throttled), `challenge` route middleware and an opt-in `RequiresChallenge` trait that answer **428** with `error_code`, `available_types` and `duration_options`, token in the `X-Challenge-Token` header (stored hashed, consumed atomically), contracts `ChallengeCaptchaVerifier`, `ChallengeOtpNotifier` and `ChallengeGuard`, `shortcuts:prune-user-challenges` command and `shortcuts.challenge.*` config.
+* **Behaviour change — hidden fields are not queryable** (`Bisual\LaravelShortcuts\Security\HiddenAttributeGuard`). `CrudRepository::index()` / `show()` (and therefore `CrudController` and the MCP CRUD tools) now answer **422** “Field `x` is not queryable.” when a parameter references a hidden attribute or relation (in `$hidden`, or outside `$visible`): `select`, `order_by`, column filters (also table-qualified `table.column` and JSON `column->path`), `relation.attribute` / `relation-attribute` filters and `with` constraints, `with` of a hidden relation at any depth (MorphTo checked against every possible type) and `append`. `append` must also name a real accessor: appending a plain column or an unknown name is now rejected. Before, hidden fields could be used as an oracle (filter/order by them) or loaded even if they were not serialized.
+* `$searchable` with a hidden field, or `$mcp_filterable` / `$mcp_with` exposing hidden fields, throw a `LogicException` (programming error). MCP relation discovery, filterable attributes and appends no longer advertise hidden ones.
+* Trusted internal code that really needs to filter by a hidden column can wrap the call in `HiddenAttributeGuard::bypass(fn () => …)`.
+* Fix: `CrudMcpActionTool` rate limiting used the non-existent `JSON_SORT_KEYS` constant.
 
 ## v1.5.10 - 2026-10-27
 
