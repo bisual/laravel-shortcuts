@@ -272,7 +272,9 @@ To indicate depth within your query param 'with' you should use this format.
 ```bash
 ?with=relation..relation2..relation3
 ```
-The '..' character indicates one level deeper.
+The '..' character indicates one level deeper. Hidden relation checks apply to single-dot paths in `with` exactly as to `..` paths.
+
+`scopes` only accepts local Eloquent scopes (`?scopes=active,forUser:12`); builder methods and macros such as `withTrashed` answer 422.
 
 #### -- ORDER BY --
 
@@ -349,6 +351,8 @@ Attributes and relations hidden from serialization (`$hidden`, or not listed in 
 - relation filters and `with` constraints (`relation-attribute`, `relation.attribute`, at any depth),
 - `with` of a hidden relation at any depth (MorphTo is checked against every type it can point to),
 - `append` of a hidden attribute, or of anything that is not a real accessor.
+
+Names are compared ignoring letter case, and in `append` also the naming style (`secretPreview`, `secret_preview`). Unknown or non-relation names in `with` are rejected with a validation error (422 over HTTP). Declaring the return type of relation methods is recommended (`public function author(): BelongsTo`); untyped ones are recognised in the usual shapes (a direct relation chain, a variable holding one, or delegation to another relation). Other shapes need the return type.
 
 Otherwise a hidden value could be used as an oracle (filter or order by it) even if it never appears in the JSON. Hidden fields in `$searchable`, `$mcp_filterable` or `$mcp_with` throw a `LogicException`. Code that loads data on purpose (`->with()` inside a repository, `makeVisible()`) is not affected; a trusted internal call that must filter by a hidden column can use `HiddenAttributeGuard::bypass(fn () => Repository::index([...]))`.
 

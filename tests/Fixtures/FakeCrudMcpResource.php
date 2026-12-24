@@ -12,6 +12,11 @@ use Illuminate\Database\Eloquent\Model;
 final class FakeModel extends Model
 {
     protected $table = 'fake_models';
+
+    public function company()
+    {
+        return $this->belongsTo(self::class, 'company_id');
+    }
 }
 
 /**
