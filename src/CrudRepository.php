@@ -6,12 +6,14 @@ namespace Bisual\LaravelShortcuts;
 
 use BackedEnum;
 use Bisual\LaravelShortcuts\Security\HiddenAttributeGuard;
+use Bisual\LaravelShortcuts\Security\RelationMethod;
 use Carbon\Carbon;
 use Closure;
 use Exception;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\RelationNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
@@ -22,6 +24,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Stringable;
+use Illuminate\Validation\ValidationException;
 
 /**
  * @template TModel of Model
@@ -297,10 +300,15 @@ abstract class CrudRepository
             if (is_string($scopes)) {
                 foreach (explode(',', $scopes) as $scope) {
                     $scope_destruct = explode(':', $scope);
-                    if (count($scope_destruct) > 0) {
-                        $scope_method = array_shift($scope_destruct);
-                        $clause->{$scope_method}(...$scope_destruct);
+                    $scope_method = array_shift($scope_destruct);
+
+                    if (! $clause->hasNamedScope($scope_method)) {
+                        throw ValidationException::withMessages([
+                            'scopes' => "Scope `{$scope_method}` is not available.",
+                        ]);
                     }
+
+                    $clause->scopes([$scope_method => $scope_destruct]);
                 }
             }
 
@@ -658,11 +666,17 @@ abstract class CrudRepository
             $with_for_type = [];
 
             foreach ($nested_with as $nested_relation => $nested_config) {
-                if (! method_exists($class, $nested_relation)) {
+                if (! RelationMethod::isRelation(new $class, explode('.', $nested_relation)[0])) {
                     continue;
                 }
 
                 $with_for_type[$nested_relation] = function (Relation $r) use ($class, $nested_relation, $nested_config): void {
+                    if ($r instanceof MorphTo) {
+                        self::processMorphToWith($r, $nested_config, new $class, $nested_relation);
+
+                        return;
+                    }
+
                     self::processParamsStructure($r, $nested_config, new $class, $nested_relation);
                 };
             }
@@ -914,13 +928,7 @@ abstract class CrudRepository
 
     private static function getRelation(Model $model, string $relation): ?Relation
     {
-        if (! method_exists($model, $relation)) {
-            return null;
-        }
-
-        $relation_instance = $model->{$relation}();
-
-        return $relation_instance instanceof Relation ? $relation_instance : null;
+        return RelationMethod::resolve($model, $relation);
     }
 
     /**
@@ -951,14 +959,21 @@ abstract class CrudRepository
 
     /**
      * Filter parent rows by related attributes. MorphTo uses whereHasMorph so each type is queried on its own table.
+     * Every step of a nested path is resolved on the model it is queried on, and the attribute on the last one.
      */
     private static function applyRelationExistenceFilter(Builder $clause, Model $model, string $relation, string $attribute, int|string|bool|BackedEnum|null $val): void
     {
-        $top_relation = explode('.', $relation)[0];
+        [$top_relation, $nested_relation] = array_pad(explode('.', $relation, 2), 2, null);
         $relation_instance = self::getRelation($model, $top_relation);
 
+        if ($nested_relation !== null) {
+            self::applyNestedRelationExistenceFilter($clause, $model, $top_relation, $relation_instance, $nested_relation, $attribute, $val);
+
+            return;
+        }
+
         if ($relation_instance instanceof MorphTo) {
-            $types = self::morphTypesHavingColumn($model, $relation_instance, $attribute);
+            $types = self::morphTypes($model, $relation_instance, fn (string $class): bool => self::modelHasColumn($class, $attribute));
 
             $clause->whereHasMorph($top_relation, $types, function (Builder $query) use ($attribute, $val): void {
                 self::applyEagerLoadConstraint($query, $attribute, $val);
@@ -968,13 +983,39 @@ abstract class CrudRepository
         }
 
         if ($relation_instance === null) {
+            throw RelationNotFoundException::make($model, $top_relation);
+        }
+
+        $clause->whereHas($relation, function (Builder $q) use ($attribute, $val): void {
+            self::applyEagerLoadConstraint($q, $q->qualifyColumn($attribute), $val);
+        });
+    }
+
+    private static function applyNestedRelationExistenceFilter(Builder $clause, Model $model, string $relation, ?Relation $relation_instance, string $nested_relation, string $attribute, int|string|bool|BackedEnum|null $val): void
+    {
+        if ($relation_instance === null) {
+            throw RelationNotFoundException::make($model, $relation);
+        }
+
+        if (! $relation_instance instanceof MorphTo) {
+            $clause->whereHas($relation, function (Builder $query) use ($relation_instance, $nested_relation, $attribute, $val): void {
+                self::applyRelationExistenceFilter($query, $relation_instance->getRelated(), $nested_relation, $attribute, $val);
+            });
+
             return;
         }
 
-        $table = $relation_instance->getRelated()->getTable();
+        $next_relation = explode('.', $nested_relation)[0];
+        $types = self::morphTypes($model, $relation_instance, fn (string $class): bool => is_subclass_of($class, Model::class) && RelationMethod::isRelation(new $class, $next_relation));
 
-        $clause->whereHas($relation, function (Builder $q) use ($attribute, $val, $table): void {
-            self::applyEagerLoadConstraint($q, $table.'.'.$attribute, $val);
+        if ($types === []) {
+            $clause->whereRaw('0 = 1');
+
+            return;
+        }
+
+        $clause->whereHasMorph($relation, $types, function (Builder $query, string $type) use ($nested_relation, $attribute, $val): void {
+            self::applyRelationExistenceFilter($query, new $type, $nested_relation, $attribute, $val);
         });
     }
 
@@ -1052,9 +1093,10 @@ abstract class CrudRepository
     }
 
     /**
+     * @param  Closure(string): bool  $is_applicable
      * @return list<class-string<Model>>
      */
-    private static function morphTypesHavingColumn(Model $model, MorphTo $relation, string $attribute): array
+    private static function morphTypes(Model $model, MorphTo $relation, Closure $is_applicable): array
     {
         /** @var Collection<int, string|BackedEnum> $morph_types */
         $morph_types = $model->newModelQuery()
@@ -1063,11 +1105,11 @@ abstract class CrudRepository
             ->filter();
 
         return $morph_types
-            ->map(function (string|BackedEnum $type) use ($attribute): ?string {
+            ->map(function (string|BackedEnum $type) use ($is_applicable): ?string {
                 $type = $type instanceof BackedEnum ? (string) $type->value : $type;
                 $class = Relation::getMorphedModel($type) ?? Model::getActualClassNameForMorph($type);
 
-                return self::modelHasColumn($class, $attribute) ? $class : null;
+                return $is_applicable($class) ? $class : null;
             })
             ->filter()
             ->unique()

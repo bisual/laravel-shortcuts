@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace Bisual\LaravelShortcuts\Mcp;
 
 use Bisual\LaravelShortcuts\Security\HiddenAttributeGuard;
+use Bisual\LaravelShortcuts\Security\RelationMethod;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\Relation;
 use ReflectionClass;
 use ReflectionMethod;
-use ReflectionNamedType;
 use Throwable;
 
 /**
@@ -192,7 +191,7 @@ TXT,
 
         $appends = array_values(array_filter(
             $model->getAppends(),
-            fn (string $append): bool => ! HiddenAttributeGuard::isHidden($model, $append),
+            fn (string $append): bool => ! HiddenAttributeGuard::isHiddenAccessor($model, $append),
         ));
         sort($appends);
 
@@ -373,24 +372,20 @@ TXT,
                 continue;
             }
 
-            if (! self::methodLooksLikeRelation($method)) {
-                continue;
-            }
-
-            try {
-                $relation = $method->invoke($model);
-            } catch (Throwable) {
-                continue;
-            }
-
-            if (! $relation instanceof Relation) {
-                continue;
-            }
-
             $name = $method->getName();
 
             // Hidden relations cannot be requested with `with` (HiddenAttributeGuard): do not advertise them.
             if (HiddenAttributeGuard::isHidden($model, $name)) {
+                continue;
+            }
+
+            try {
+                $relation = RelationMethod::resolve($model, $name);
+            } catch (Throwable) {
+                continue;
+            }
+
+            if ($relation === null) {
                 continue;
             }
 
@@ -404,28 +399,6 @@ TXT,
         ksort($tree);
 
         return $tree;
-    }
-
-    private static function methodLooksLikeRelation(ReflectionMethod $method): bool
-    {
-        $return = $method->getReturnType();
-
-        if ($return instanceof ReflectionNamedType && ! $return->isBuiltin()) {
-            $type = $return->getName();
-
-            if ($type === Relation::class || is_subclass_of($type, Relation::class)) {
-                return true;
-            }
-        }
-
-        // Heuristic: many apps omit return types on relations.
-        $name = $method->getName();
-
-        return ! str_starts_with($name, 'get')
-            && ! str_starts_with($name, 'set')
-            && ! str_starts_with($name, 'scope')
-            && ! str_starts_with($name, 'boot')
-            && $name !== '__construct';
     }
 
     /**

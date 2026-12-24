@@ -2,6 +2,17 @@
 
 All notable changes to `laravel-shortcuts` will be documented in this file.
 
+## v1.6.2 - Unreleased
+
+### What's Changed
+
+* **Behaviour change — `scopes` only accepts local Eloquent scopes** (`scopeX` methods or `#[Scope]`), including scopes injected through params. Any other name, builder methods and macros such as `withTrashed` included, answers **422**.
+* Hidden relation checks now apply to single-dot paths in `with` exactly as to `..` paths.
+* **Behaviour change — unknown or non-relation names in `with` are rejected** with a validation error (422 over HTTP), as are relation filters that go through one after a relation. Declaring the return type of relation methods is recommended; untyped ones are recognised in the usual shapes (a direct relation chain, a variable holding one, or delegation to another relation). Other shapes need the return type.
+* `$hidden` / `$visible` checks on query params ignore letter case, and `append` also ignores the naming style (`secretPreview`, `secret_preview`).
+* The MCP catalog discovers relations with the same rules as `with`, without running other model methods.
+* **Behaviour change — nested relation filters** (`relation.relation2.column`) apply the column to the last relation of the path instead of the first one, and through a MorphTo only the types that have the next relation can match. Filters on a self-referencing relation compare the related row instead of the parent.
+
 ## v1.6.1 - 2026-12-14
 
 ### What's Changed

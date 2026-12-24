@@ -8,6 +8,8 @@ use Bisual\LaravelShortcuts\CrudController;
 use Bisual\LaravelShortcuts\CrudRepository;
 use Bisual\LaravelShortcuts\Mcp\CrudMcpResource;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 
@@ -32,6 +36,26 @@ final class GuardCompany extends Model
 
     /** @var list<string> */
     public array $searchable = ['name'];
+
+    public function scopeNamedAcme(Builder $query): void
+    {
+        $query->where('name', 'Acme');
+    }
+
+    public function scopeNamed(Builder $query, string $name, ?string $alternative = null): void
+    {
+        $query->where('name', $name);
+
+        if ($alternative !== null) {
+            $query->orWhere('name', $alternative);
+        }
+    }
+
+    #[Scope]
+    protected function startingWith(Builder $query, string $prefix): void
+    {
+        $query->where('name', 'like', $prefix.'%');
+    }
 
     public function projects(): HasMany
     {
@@ -75,6 +99,15 @@ final class GuardProject extends Model
 
 final class GuardServer extends Model
 {
+    public static int $restarts = 0;
+
+    public function restart()
+    {
+        self::$restarts++;
+
+        return true;
+    }
+
     protected $table = 'guard_servers';
 
     protected $guarded = [];
@@ -141,6 +174,23 @@ final class GuardBadSearchable extends Model
 final class GuardCompanyRepository extends CrudRepository
 {
     public static $model = GuardCompany::class;
+}
+
+/** @extends CrudController<GuardCompany, GuardCompanyRepository> */
+final class GuardRestrictedCompanyController extends CrudController
+{
+    public static $repository = GuardCompanyRepository::class;
+
+    public static $model = GuardCompany::class;
+
+    public static array $authorize = ['index' => false, 'show' => false, 'store' => false, 'update' => false, 'destroy' => false];
+
+    public function index(Request $request, ?callable $callback = null): AnonymousResourceCollection
+    {
+        return parent::index($request, function (array &$params): void {
+            $params['scopes'] = implode(',', array_filter([$params['scopes'] ?? null, 'namedAcme']));
+        });
+    }
 }
 
 /** @extends CrudRepository<GuardSecret> */
@@ -260,6 +310,7 @@ final class HiddenGuardEnvironment
 
         Route::get('api/guard-companies', [GuardCompanyController::class, 'index']);
         Route::get('api/guard-companies/{id}', [GuardCompanyController::class, 'show']);
+        Route::get('api/guard-restricted-companies', [GuardRestrictedCompanyController::class, 'index']);
         Route::get('api/guard-secrets', [GuardSecretController::class, 'index']);
         Route::get('api/guard-secrets/{id}', [GuardSecretController::class, 'show']);
     }
